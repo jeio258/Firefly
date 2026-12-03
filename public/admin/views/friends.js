@@ -6,7 +6,7 @@ export async function renderFriends(container) {
     container.innerHTML = `
     <div class="space-y-5">
         <div class="flex items-center justify-between">
-            <p class="text-sm text-slate-500">申请与友链写入 public/data/*.yaml</p>
+            <p class="text-sm text-slate-500">申请队列写入 friend_requests.yaml，通过的友链写入 src/config/friends.json</p>
             <button id="fr-refresh" class="btn-secondary btn-sm"><i class="fas fa-rotate-right"></i>刷新</button>
         </div>
         <div class="card p-5">

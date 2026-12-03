@@ -345,6 +345,9 @@
   .inline-flex {
     display: inline-flex;
   }
+  .table {
+    display: table;
+  }
   .h-\(--admin-topbar-h\) {
     height: var(--admin-topbar-h);
   }
@@ -443,6 +446,9 @@
   }
   .flex-1 {
     flex: 1;
+  }
+  .shrink-0 {
+    flex-shrink: 0;
   }
   .cursor-pointer {
     cursor: pointer;
@@ -907,6 +913,9 @@
   .italic {
     font-style: italic;
   }
+  .accent-\(--primary\) {
+    accent-color: var(--primary);
+  }
   .shadow-\(--admin-shadow-card\) {
     --tw-shadow: var(--admin-shadow-card);
     box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
@@ -995,6 +1004,10 @@
   }
   .ring-inset {
     --tw-ring-inset: inset;
+  }
+  .last\:border-0:last-child {
+    border-style: var(--tw-border-style);
+    border-width: 0px;
   }
   @media (hover: hover) {
     .hover\:border-brand-200:hover {

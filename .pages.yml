@@ -230,9 +230,9 @@ content:
       - name: friends-data
         label: 🔗 友链数据
         type: file
-        path: src/config/friendsConfig.ts
-        format: code
-        description: 友链列表（站点名、头像、描述、链接、标签、权重）
+        path: src/config/friends.json
+        format: data
+        description: 友链列表与页面配置。审核通过的申请会自动写入本文件（也可在「友链管理」维护）
 
       - name: effects-config
         label: 🌸 樱花特效

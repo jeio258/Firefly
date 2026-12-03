@@ -236,3 +236,43 @@ export function fieldsToGroups(fields) {
 	}
 	return [...groups.entries()].map(([name, items]) => ({ name, items }));
 }
+
+/**
+ * JSON 文件转表单字段：只展开原始值（字符串/数字/布尔/单值数组），
+ * 对象数组（如 friends.json 的 links）不作为字段返回，交给专门页面维护。
+ */
+export function parseJsonFields(obj, prefix = "") {
+	const fields = [];
+	const walk = (node, path) => {
+		for (const [key, value] of Object.entries(node || {})) {
+			const next = path ? `${path}.${key}` : key;
+			if (Array.isArray(value)) {
+				if (value.length && typeof value[0] === "object") continue;
+				fields.push({ path: next, key, group: prefix ? path || "" : path || "", kind: "list", value });
+			} else if (value && typeof value === "object") {
+				walk(value, next);
+			} else if (typeof value === "boolean") {
+				fields.push({ path: next, key, group: path, kind: "boolean", value });
+			} else if (typeof value === "number") {
+				fields.push({ path: next, key, group: path, kind: "number", value });
+			} else {
+				fields.push({ path: next, key, group: path, kind: "string", value: value ?? "" });
+			}
+		}
+	};
+	walk(obj, prefix);
+	return fields;
+}
+
+/** 按点路径写入对象（浅合并，不删除未提交的键） */
+export function setJsonPath(obj, path, value) {
+	const keys = path.split(".");
+	const last = keys.pop();
+	let cur = obj;
+	for (const key of keys) {
+		if (typeof cur[key] !== "object" || cur[key] === null) cur[key] = {};
+		cur = cur[key];
+	}
+	cur[last] = value;
+	return obj;
+}

@@ -6,6 +6,8 @@ import {
 	fieldsToGroups,
 	patchConfigText,
 	parseConfigFields,
+	parseJsonFields,
+	setJsonPath,
 } from './config-form.js';
 
 const CONFIG_PATH = '.pages.yml';
@@ -333,8 +335,21 @@ async function renderConfigFile(container, filePath, name) {
 	const item = findItem(schema, filePath);
 	const docFields = (item?.fields || []).filter((f) => f.name !== 'body');
 
-	const parsed = isCode ? parseConfigFields(raw.text) : { fields: [] };
-	const hasForm = isCode && parsed.fields.length > 0;
+	const isJson = /\.json$/i.test(filePath);
+	let parsed = { fields: [] };
+	let jsonDoc = null;
+	if (isJson) {
+		try {
+			jsonDoc = JSON.parse(raw.text);
+			parsed = { fields: parseJsonFields(jsonDoc) };
+		} catch (e) {
+			parsed = { fields: [] };
+			toast(`JSON 解析失败：${e.message}`, 'error');
+		}
+	} else if (isCode) {
+		parsed = parseConfigFields(raw.text);
+	}
+	const hasForm = parsed.fields.length > 0 && (isCode || isJson);
 	const fm = isMarkdown ? splitFrontmatter(raw.text) : null;
 	const docMode = item?.format === 'yaml-frontmatter' && isMarkdown;
 
@@ -379,7 +394,17 @@ async function renderConfigFile(container, filePath, name) {
 		</section>`;
 	} else if (hasForm) {
 		const groups = fieldsToGroups(parsed.fields);
+		const nestedArrayKeys = isJson && jsonDoc
+			? Object.entries(jsonDoc)
+					.filter(([, v]) => Array.isArray(v) && v.length && typeof v[0] === 'object')
+					.map(([k]) => k)
+			: [];
 		body = `<div class="mt-4 space-y-4" data-mode="form">
+			${nestedArrayKeys.length ? `<div class="card p-4 text-[12px] text-slate-500">
+				<i class="fas fa-circle-info mr-1 text-brand-500"></i>
+				${nestedArrayKeys.map((k) => `<code class="rounded bg-slate-100 px-1.5 py-0.5">${escapeHtml(k)}</code>`).join(' ')}
+				为结构化列表，请在对应管理页维护（如「友链管理」）。
+			</div>` : ''}
 			${groups
 				.map(
 					(group) => `<section class="card p-5">
@@ -439,6 +464,24 @@ async function renderConfigFile(container, filePath, name) {
 				else next[el.dataset.fm] = el.value;
 			});
 			text = buildFrontmatter(next, container.querySelector('#cfg-body').value);
+		} else if (isJson && hasForm && !codeMode) {
+			const next = JSON.parse(JSON.stringify(jsonDoc));
+			let changed = 0;
+			container.querySelectorAll('[data-path]').forEach((el) => {
+				const field = parsed.fields.find((f) => f.path === el.dataset.path);
+				if (!field) return;
+				const value = readConfigField(el);
+				if (value === undefined) return;
+				if (JSON.stringify(value) !== JSON.stringify(field.value)) {
+					setJsonPath(next, field.path, value);
+					changed++;
+				}
+			});
+			if (changed === 0) {
+				toast('没有改动', 'info');
+				return;
+			}
+			text = `${JSON.stringify(next, null, '\t')}\n`;
 		} else if (hasForm && !codeMode) {
 			const changes = {};
 			container.querySelectorAll('[data-path]').forEach((el) => {

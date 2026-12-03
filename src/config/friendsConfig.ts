@@ -1,46 +1,24 @@
 import type { FriendLink, FriendsPageConfig } from "../types/friendsConfig";
+import friendsData from "./friends.json";
 
-// 可以在src/content/spec/friends.mdx中编写友链页面下方的自定义内容
+// 友链数据统一存于 friends.json：后台「友链管理」审核通过后直接写入该文件，
+// 构建时由本文件转成类型安全的导出。请勿在代码里另建一份列表，否则会与后台写入的结果分叉。
+// 页面下方的自定义说明写在 src/content/spec/friends.mdx。
 
-// 友链页面配置
-export const friendsPageConfig: FriendsPageConfig = {
-	// 页面标题，如果留空则使用 i18n 中的翻译
-	title: "",
+/** 友链页面配置 */
+export const friendsPageConfig: FriendsPageConfig = friendsData.page;
 
-	// 页面描述文本，如果留空则使用 i18n 中的翻译
-	description: "",
+/** 全部友链（含未启用项） */
+export const friendsConfig: FriendLink[] = friendsData.links as FriendLink[];
 
-	// 是否显示底部自定义内容（friends.mdx 中的内容）
-	showCustomContent: true,
-
-	// 是否显示评论区，需要先在commentConfig.ts启用评论系统
-	showComment: true,
-
-	// 是否开启随机排序配置，如果开启，就会忽略权重，构建时进行一次随机排序
-	randomizeSort: false,
-};
-
-// 友链配置
-export const friendsConfig: FriendLink[] = [
-	{
-		title: "导航页",
-		siteurl: "http://www.fnosi.top",
-		imgurl:
-			"https://tc.alcy.cc/tc/20260121/78e7dff543dd4756991953254ee1fbd8.webp",
-		desc: "临渊羡鱼导航",
-		tags: ["导航"],
-		weight: 10,
-		enabled: true,
-	},
-];
-
-// 获取启用的友链并进行排序
+/**
+ * 启用并按权重排序的友链；randomizeSort 开启时忽略权重并在构建期打乱一次。
+ * filter 已产生新数组，此处的 sort 不会改动 friendsConfig。
+ */
 export const getEnabledFriends = (): FriendLink[] => {
-	const friends = friendsConfig.filter((friend) => friend.enabled);
-
+	const list = friendsConfig.filter((friend) => friend.enabled);
 	if (friendsPageConfig.randomizeSort) {
-		return friends.sort(() => Math.random() - 0.5);
+		return list.sort(() => Math.random() - 0.5);
 	}
-
-	return friends.sort((a, b) => b.weight - a.weight);
+	return list.sort((a, b) => b.weight - a.weight);
 };
