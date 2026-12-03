@@ -19,8 +19,18 @@ const ADMIN_DIR = path.join(ROOT, "public/admin");
 const INPUT = path.join(ADMIN_DIR, "styles/input.css");
 const OUTPUT = path.join(ADMIN_DIR, "styles/admin.css");
 
+// 候选来源分两类，避免把 Array.prototype.filter 这类裸标识符误当成类名：
+// 1) 类名语境（class=/className=/classList.*）——高置信，全部收录；
+// 2) 字符串字面量里形如工具类的词——覆盖 TONE 映射这类「类名存在字符串里」的写法。
+const CLASS_ATTR = /class(?:Name)?\s*=\s*(["'`])([\s\S]*?)\1/g;
+const CLASSLIST_CALL = /classList\.(?:add|remove|toggle|replace)\(([^)]*)\)/g;
+// 全文件按「词边界 + 非方法调用」扫描：`.filter(` 这类前导点会被排除，
+// 而 'text-amber-600' 这种字符串实参仍能命中。
+const WORD = /(?<![.\w-])([a-z][a-z0-9:_\-[\]()/%.&,#]*)/gi;
+const TOKEN = /^[A-Za-z0-9!_:[\]()/%.&,#+-]+$/;
+
 const UTILITY_PREFIX =
-	/^(?:flex|grid|hidden|block|inline|absolute|relative|sticky|fixed|inset|items-|justify-|self-|gap-|space-|p[xytblr]?-|m[xytblr]?-|w-|h-|min-|max-|size-|text-|font-|leading-|tracking-|rounded|border|bg-|shadow|backdrop-|transition|duration-|ease-|opacity-|overflow-|z-|top-|bottom-|left-|right-|order-|col-|row-|divide-|ring|aspect-|object-|cursor-|select-|whitespace-|truncate|break-|list-|uppercase|lowercase|capitalize|italic|underline|line-|align-|table-|colspan|pointer-events-|touch-|will-change-|transform|scale-|rotate-|translate-|origin-|mix-blend-|filter|blur|saturate|grayscale|invert|sr-only|not-sr-only|group|peer|hover:|focus:|focus-visible:|active:|disabled:|sm:|md:|lg:|xl:|2xl:|max-|min-|dark:|motion-|print:)/;
+	/^(?:flex$|grid$|hidden$|block$|inline|absolute|relative|sticky$|fixed$|inset-|items-|justify-|self-|gap-|space-|p[xytblr]?-|m[xytblr]?-|w-|h-|min-|max-|size-|text-|font-|leading-|tracking-|rounded|border|bg-|shadow|backdrop-|transition|duration-|ease-|opacity-|overflow-|z-|top-|bottom-|left-|right-|order-|col-|row-|divide-|ring-|aspect-|object-|cursor-|select-|whitespace-|truncate$|break-|list-|uppercase$|lowercase$|capitalize$|italic$|underline$|line-|align-|table$|pointer-events-|touch-|will-change-|transform$|scale-|rotate-|translate-|origin-|mix-blend-|blur$|saturate$|grayscale$|invert$|sr-only$|not-sr-only$|group$|peer$|hover:|focus:|focus-visible:|active:|disabled:|sm:|md:|lg:|xl:|2xl:|dark:|motion-|print:)/;
 
 function listSources(dir) {
 	const files = [];
@@ -36,24 +46,39 @@ function listSources(dir) {
 	return files;
 }
 
+function splitTokens(value) {
+	return value.split(/\s+/);
+}
+
+// 模板串里的 ${...} 是表达式，其中的字符串字面量仍可能是类名，因此分离处理
+function tokensFromClassValue(value) {
+	const literals = [...value.matchAll(/["'`]([^"'`]*)["'`]/g)].map((m) => m[1]);
+	const bare = value.replace(/\$\{[^}]*\}/g, " ");
+	return `${bare} ${literals.join(" ")}`.split(/\s+/);
+}
+
 function collectCandidates(files) {
 	const candidates = new Set();
-	const push = (token) => {
-		const t = token.replace(/^["'`]+|["'`]+$/g, "");
+	const push = (token, requirePrefix) => {
+		const t = token.trim();
 		if (!t || t.length > 120) return;
-		if (/[^\w\-:./[\]%(),&!#]/.test(t)) return;
-		if (UTILITY_PREFIX.test(t)) candidates.add(t);
+		if (!/[A-Za-z]/.test(t)) return;
+		if (!TOKEN.test(t)) return;
+		if (/^[$?./*+&|!]/.test(t)) return;
+		if (requirePrefix && !UTILITY_PREFIX.test(t)) return;
+		candidates.add(t);
 	};
 
 	for (const file of files) {
 		const src = fs.readFileSync(file, "utf8");
-		for (const match of src.matchAll(
-			/class(?:Name)?\s*=\s*["'`]([^"'`]*)["'`]/g,
-		)) {
-			for (const token of match[1].split(/[\s$]+/)) push(token);
+		for (const m of src.matchAll(CLASS_ATTR)) {
+			for (const token of tokensFromClassValue(m[2])) push(token, false);
 		}
-		for (const match of src.matchAll(/\b([a-z][\w:[\]%/.()-]*)\b/g))
-			push(match[1]);
+		for (const m of src.matchAll(CLASSLIST_CALL)) {
+			for (const token of tokensFromClassValue(m[1])) push(token, false);
+		}
+		// 词级别扫描：只收像工具类的词，且排除 .filter( 这类成员访问
+		for (const m of src.matchAll(WORD)) push(m[1], true);
 	}
 	return [...candidates];
 }
