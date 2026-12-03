@@ -69,6 +69,8 @@ let msgId = 0;
 const pending = new Map();
 const consoleErrors = [];
 const externalErrors = [];
+// 部分网络错误的日志条目不带 URL，只能靠 Network 事件反查请求地址
+const requestUrls = new Map();
 const failures = [];
 let checks = 0;
 
@@ -147,6 +149,32 @@ async function connect() {
 						.slice(0, 200),
 			);
 		}
+		if (m.method === "Network.requestWillBeSent") {
+			const id = m.params.requestId;
+			const url = m.params.request?.url || "";
+			if (id && url) requestUrls.set(id, url);
+		}
+		if (m.method === "Network.loadingFailed") {
+			const url = requestUrls.get(m.params.requestId) || "";
+			const reason = m.params.errorText || "failed";
+			// ERR_ABORTED 是页面切换/卸载时主动取消的请求（如按需加载的 pagefind），不是资源失败
+			if (reason === "net::ERR_ABORTED") return;
+			if (!url || /favicon/i.test(url)) return;
+			try {
+				if (new URL(url, BASE).origin !== new URL(BASE).origin) {
+					externalErrors.push(
+						`${url.slice(0, 120)} (${m.params.errorText || "failed"})`,
+					);
+					return;
+				}
+			} catch {
+				// 非 URL 来源按同源处理
+			}
+			consoleErrors.push(
+				`[net] ${m.params.errorText || "failed"}: ${url.slice(0, 160)}`,
+			);
+			return;
+		}
 		if (m.method === "Log.entryAdded" && m.params.entry.level === "error") {
 			const entry = m.params.entry || {};
 			const t = entry.text || "";
@@ -154,7 +182,12 @@ async function connect() {
 			// 外部资源（友链头像/分析 SDK/CDN）加载失败属环境抖动，非本站回归；同源资源失败仍计。
 			// 优先用 entry.url：部分网络错误（如 521）的文本里不含 URL。
 			const source =
-				entry.url || (t.match(/(https?:\/\/[^\s)]+)/) || [])[1] || "";
+				entry.url ||
+				(entry.networkRequestId
+					? requestUrls.get(entry.networkRequestId)
+					: "") ||
+				(t.match(/(https?:\/\/[^\s)]+)/) || [])[1] ||
+				"";
 			if (source) {
 				try {
 					if (new URL(source, BASE).origin !== new URL(BASE).origin) {
@@ -173,6 +206,7 @@ async function connect() {
 	await send("Page.enable");
 	await send("Runtime.enable");
 	await send("Log.enable");
+	await send("Network.enable");
 }
 
 const PROBE = `(async () => {
